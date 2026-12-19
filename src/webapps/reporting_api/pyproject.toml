@@ -2,7 +2,7 @@
 name = "reporting-api"
 version = "0.1.0"
 description = "FastAPI service over the data platform's DuckDB tables (reconciliation results and more). Read-only."
-requires-python = ">=3.12"
+requires-python = "==3.12.*"
 # Lower bounds only; exact versions are pinned in the workspace uv.lock.
 dependencies = [
     "fastapi>=0.115",

@@ -2,9 +2,6 @@ name: llm-assistant
 
 on:
   push:
-    branches: [main]
-    paths: ["src/webapps/llm_assistant/**", pyproject.toml, uv.lock, .pre-commit-config.yaml, .github/workflows/_ci.yml, .github/workflows/llm-assistant.yml]
-  pull_request:
     paths: ["src/webapps/llm_assistant/**", pyproject.toml, uv.lock, .pre-commit-config.yaml, .github/workflows/_ci.yml, .github/workflows/llm-assistant.yml]
 
 jobs:

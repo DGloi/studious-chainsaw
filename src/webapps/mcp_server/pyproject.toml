@@ -2,7 +2,7 @@
 name = "mcp-server"
 version = "0.1.0"
 description = "MCP server: gives AI agents read-only, guarded SQL access to the warehouse DuckDB files."
-requires-python = ">=3.12"
+requires-python = "==3.12.*"
 # Lower bounds only; exact versions are pinned in the workspace uv.lock.
 dependencies = [
     "mcp>=1.2",

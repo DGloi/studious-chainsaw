@@ -2,7 +2,7 @@
 name = "llm_assistant"
 version = "0.1.0"
 description = "Ask the data: question -> LLM writes SQL -> MCP server validates and runs it read-only."
-requires-python = ">=3.12"
+requires-python = "==3.12.*"
 # No database access here: every query goes through the MCP server.
 dependencies = [
     "typer>=0.12",          # `ask` command

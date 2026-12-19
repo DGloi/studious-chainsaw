@@ -2,9 +2,6 @@ name: loan-reconciliation
 
 on:
   push:
-    branches: [main]
-    paths: ["src/pipelines/loan_reconciliation/**", pyproject.toml, uv.lock, .pre-commit-config.yaml, .github/workflows/_ci.yml, .github/workflows/loan-reconciliation.yml]
-  pull_request:
     paths: ["src/pipelines/loan_reconciliation/**", pyproject.toml, uv.lock, .pre-commit-config.yaml, .github/workflows/_ci.yml, .github/workflows/loan-reconciliation.yml]
 
 jobs:

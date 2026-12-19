@@ -2,14 +2,12 @@
 services:
   recon:
     build: { context: ., dockerfile: src/pipelines/loan_reconciliation/Dockerfile }
-    env_file: deployments/local/local.env
     working_dir: /app
     volumes: ["./data:/app/data", "./output:/app/output"]
     command: sh -c "recon ingest && recon run"
 
   reporting_api:
     build: { context: ., dockerfile: src/webapps/reporting_api/Dockerfile }
-    env_file: deployments/local/local.env
     working_dir: /app
     volumes: ["./data/warehouse:/app/data/warehouse:ro"]
     ports: ["8000:8000"]

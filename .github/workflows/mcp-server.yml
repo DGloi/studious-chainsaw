@@ -2,9 +2,6 @@ name: mcp-server
 
 on:
   push:
-    branches: [main]
-    paths: ["src/webapps/mcp_server/**", pyproject.toml, uv.lock, .pre-commit-config.yaml, .github/workflows/_ci.yml, .github/workflows/mcp-server.yml]
-  pull_request:
     paths: ["src/webapps/mcp_server/**", pyproject.toml, uv.lock, .pre-commit-config.yaml, .github/workflows/_ci.yml, .github/workflows/mcp-server.yml]
 
 jobs:
