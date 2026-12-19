@@ -9,12 +9,11 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7  # v4 cannot read a SHA-256 repo like this one
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --all-packages --frozen
       - run: uv run black --check --config pyproject.toml ${{ inputs.project }}
       - run: uv run ruff check ${{ inputs.project }}
-      # Skipped while the project has no Python code yet.
       - if: hashFiles(format('{0}/**/*.py', inputs.project)) != ''
         run: uv run mypy ${{ inputs.project }}
       - if: hashFiles(format('{0}/**/test_*.py', inputs.project)) != ''
