@@ -7,6 +7,7 @@ from typing import Any
 import duckdb
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+
 from warehouse_mcp.guard import TABLES, validate_sql
 
 TIMEOUT_SECONDS = 10
