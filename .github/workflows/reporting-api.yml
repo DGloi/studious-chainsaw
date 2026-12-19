@@ -2,9 +2,6 @@ name: reporting-api
 
 on:
   push:
-    branches: [main]
-    paths: ["src/webapps/reporting_api/**", pyproject.toml, uv.lock, .pre-commit-config.yaml, .github/workflows/_ci.yml, .github/workflows/reporting-api.yml]
-  pull_request:
     paths: ["src/webapps/reporting_api/**", pyproject.toml, uv.lock, .pre-commit-config.yaml, .github/workflows/_ci.yml, .github/workflows/reporting-api.yml]
 
 jobs:
