@@ -1,4 +1,4 @@
-# Local runs: docker compose run recon, then docker compose up reporting_api
+# Local runs: use the Makefile (make run, make test).
 services:
   recon:
     build: { context: ., dockerfile: src/pipelines/loan_reconciliation/Dockerfile }
@@ -6,8 +6,8 @@ services:
     volumes: ["./data:/app/data", "./output:/app/output"]
     command: sh -c "recon ingest && recon run"
 
-  reporting_api:
-    build: { context: ., dockerfile: src/webapps/reporting_api/Dockerfile }
-    working_dir: /app
+  mcp_server:
+    build: { context: ., dockerfile: src/webapps/mcp_server/Dockerfile }
+    image: seb-mcp
+    network_mode: none
     volumes: ["./data/warehouse:/app/data/warehouse:ro"]
-    ports: ["8000:8000"]

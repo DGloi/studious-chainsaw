@@ -22,6 +22,7 @@ def count(con: duckdb.DuckDBPyConnection, query: str) -> int:
 
 
 def test_same_bytes_are_loaded_once(con: duckdb.DuckDBPyConnection, tmp_path: Path) -> None:
+    """The same content under another file name is skipped."""
     for name in ("a.csv", "b.csv"):
         (tmp_path / name).write_text(HEADER + "L1,A,SEK,1,1,2027-01-01,ACTIVE\n")
         ingest_file(con, "core", tmp_path / name)
@@ -31,6 +32,7 @@ def test_same_bytes_are_loaded_once(con: duckdb.DuckDBPyConnection, tmp_path: Pa
 def test_file_with_wrong_columns_is_rejected_whole(
     con: duckdb.DuckDBPyConnection, tmp_path: Path
 ) -> None:
+    """A bad file raises an error and leaves nothing behind, not even in the manifest."""
     path = tmp_path / "bad.csv"
     path.write_text("loan_id,amount\nL1,1\n")
     with pytest.raises(duckdb.Error):
@@ -39,6 +41,7 @@ def test_file_with_wrong_columns_is_rejected_whole(
 
 
 def test_latest_file_is_the_last_ingested(con: duckdb.DuckDBPyConnection, tmp_path: Path) -> None:
+    """The last file loaded is used, and a source without files raises an error."""
     ids = []
     for i in range(2):
         path = tmp_path / f"{i}.csv"
