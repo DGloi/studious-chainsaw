@@ -1,4 +1,4 @@
-# Everything runs in Docker, nothing to install on the machine.
+# Everything runs in Docker. Needs Docker and make.
 .PHONY: build run test
 
 build:

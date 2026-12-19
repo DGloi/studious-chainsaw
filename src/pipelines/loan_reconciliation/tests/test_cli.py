@@ -38,6 +38,7 @@ def local_dirs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_sample_files_end_to_end(tmp_path: Path) -> None:
+    """Ingest and run on the sample files give the expected summary and results.csv."""
     runner = CliRunner()
     ingested = runner.invoke(app, ["ingest", "--directory", str(SAMPLES)])
     assert ingested.exit_code == 0, ingested.output
@@ -49,10 +50,12 @@ def test_sample_files_end_to_end(tmp_path: Path) -> None:
 
 
 def test_run_without_files_fails() -> None:
+    """Run stops with exit code 1 when nothing was ingested."""
     assert CliRunner().invoke(app, ["run"]).exit_code == 1
 
 
 def test_ingest_loads_every_file_in_the_directory(tmp_path: Path) -> None:
+    """Two core files in the folder are both loaded."""
     header = "loan_id,customer_name,currency,principal,interest_rate,maturity_date,status\n"
     (tmp_path / "core").mkdir()
     for i in range(2):
@@ -64,6 +67,7 @@ def test_ingest_loads_every_file_in_the_directory(tmp_path: Path) -> None:
 
 
 def test_ingest_stops_on_a_bad_file(tmp_path: Path) -> None:
+    """A file with wrong columns gives exit code 1."""
     (tmp_path / "core").mkdir()
     (tmp_path / "core" / "bad.csv").write_text("loan_id,amount\nL1,1\n")
     assert CliRunner().invoke(app, ["ingest", "--directory", str(tmp_path)]).exit_code == 1
