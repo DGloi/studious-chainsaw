@@ -3,9 +3,18 @@ name = "mcp-server"
 version = "0.1.0"
 description = "MCP server: gives AI agents read-only, guarded SQL access to the warehouse DuckDB files."
 requires-python = "==3.12.*"
-# Lower bounds only; exact versions are pinned in the workspace uv.lock.
 dependencies = [
-    "mcp>=1.2",
+    "mcp>=2",
     "duckdb>=1.1",
     "sqlglot>=25",          # validate_sql: parse queries
 ]
+
+[project.scripts]
+warehouse-mcp = "warehouse_mcp.server:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["warehouse_mcp"]

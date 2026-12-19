@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "warehouse": {
+      "command": "docker",
+      "args": ["compose", "run", "--rm", "-T", "mcp_server"]
+    }
+  }
+}

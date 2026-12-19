@@ -15,13 +15,42 @@ uv run pytest src        # run the tests
 - The database is `data/warehouse/loan_reconciliation.duckdb`.
 - To load other files: `uv run recon ingest --directory some/folder`, with a `core/` and a `ledger/` subfolder.
 
-Or with Docker. This needs Docker and `make`, but not Python or uv:
+Or with Docker. This needs Docker and `make` only:
 
 ```bash
-make build   # build the image
+make build   # build the images
 make run     # ingest and reconcile
 make test    # run the tests
 ```
+
+### Ask the data
+
+I built a small MCP server, so any model (that has access to the mcp) can query the results.
+
+To try it with GitHub Copilot in VS Code:
+
+1. Run `make run` once, so there are results and the image is built.
+2. Open the repo folder in VS Code. The config is already in `.mcp.json`, so there is nothing to add.
+3. Open the Command Palette (`Ctrl+Shift+P`, or `Cmd+Shift+P` on a Mac), choose **MCP: List Servers**, then `warehouse`, and start it. Accept it if VS Code asks.
+4. In Copilot Chat, choose **Agent** and ask: "Which EUR loans are mismatched in the latest run?" It should find LN-0009, LN-0011 and LN-0014.
+
+If `warehouse` is not in the list, your VS Code may be older and use another file. Create `.vscode/mcp.json` with:
+
+```json
+{
+  "servers": {
+    "warehouse": {
+      "type": "stdio",
+      "command": "docker",
+      "args": ["compose", "run", "--rm", "-T", "mcp_server"]
+    }
+  }
+}
+```
+
+Copilot's model runs in the cloud, so the rows it reads leave the machine. That is fine for this sample, but for real loans I would use a model approved for that data.
+
+### Cloning
 
 The repo uses git's SHA-256 format, so cloning needs git 2.29 or newer.
 
@@ -34,6 +63,12 @@ The repo uses git's SHA-256 format, so cloning needs git 2.29 or newer.
 - **Match on `loan_id`, compare with the fingerprint:** `loan_id` pairs the rows and the fingerprint decides if they are equal. I only compare field by field to explain a mismatch.
 - **One view per source:** each view translates its own format, so the comparison doesn't need to know where the data came from.
 - **All or nothing:** each load and each run is one transaction, so a failure leaves nothing half written.
+- **A model never gets direct access to the database:** it only writes SQL, and the MCP server checks it before running it:
+  - `validate_sql` allows one `SELECT`, only on the tables I list, and returns at most 100 rows.
+  - The DuckDB connection is read-only, can't open other files, and stops a query after 10 seconds.
+  - The MCP container has no network, and the database folder is mounted read-only.
+- **Raw tables are hidden from the model:** they hold customer names, which it doesn't need to explain a mismatch.
+- **An MCP server instead of `recon ask`:** any AI client can connect to it and choose its own model, so I have no LLM code to maintain, and no `FakeLLM`. The guardrail is tested on its own, without a model.
 
 ## Assumptions
 
@@ -57,3 +92,4 @@ The repo uses git's SHA-256 format, so cloning needs git 2.29 or newer.
 - **Monitoring:** I already log row counts, results per status and bad values. I would store them per run and alert when mismatches jump, a file is much smaller than usual, or a run fails.
 - **Secrets:**
 - **CI/CD:** CI already runs lint, types and tests on each push. I would add a step that builds the Docker image, deploys it to a test environment, and then to production after approval.
+- **AI access:** DuckDB has no users, so the list of allowed tables is in my code. I would give the model its own database user with read access to those tables only, and keep a log of every query. The guardrail checks that a query is safe, not that the answer is right, so I would also test the model on questions with known answers.
