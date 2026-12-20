@@ -1,40 +1,29 @@
 # Loan reconciliation
 
-## How to run
+## Install and run
 
-I use Python 3.12 and [uv](https://docs.astral.sh/uv/) (`pip install uv`). All commands run from the repo root.
+I used Python 3.12 and [uv](https://docs.astral.sh/uv/) (`pip install uv`). All commands run from the repo root.
+The repo uses git's SHA-256 format, so cloning needs git 2.29 or newer.
 
 ```bash
 uv sync --all-packages   # install, versions pinned in uv.lock
-uv run recon ingest      # load the files from data/landing/core and data/landing/ledger
-uv run recon run         # reconcile and print the summary
-uv run pytest src        # run the tests
+uv run recon ingest      # load data/landing/core and data/landing/ledger
+uv run recon run         # reconcile, print the summary, write output/<run_id>/results.csv
+uv run pytest src        # tests
 ```
 
-- The results are in `output/<run_id>/results.csv`.
-- The database is `data/warehouse/loan_reconciliation.duckdb`.
-- To load other files: `uv run recon ingest --directory some/folder`, with a `core/` and a `ledger/` subfolder.
+With Docker (needs Docker and `make` only): `make build`, `make run`, `make test`.
 
-Or with Docker. This needs Docker and `make` only:
+- Database: `data/warehouse/loan_reconciliation.duckdb`.
+- Other files: `uv run recon ingest --directory some/folder`, with `core/` and `ledger/` inside.
 
-```bash
-make build   # build the images
-make run     # ingest and reconcile
-make test    # run the tests
-```
+### Connect the MCP server (GitHub Copilot in VS Code)
 
-### Ask the data
+1. Run `make run` once, so the image and the results exist.
+2. Open the repo in VS Code. The config is in `.mcp.json`.
+3. Command Palette (`Cmd+Shift+P`) → **MCP: List Servers** → `warehouse` → start.
 
-I built a small MCP server, so any model (that has access to the mcp) can query the results.
-
-To try it with GitHub Copilot in VS Code:
-
-1. Run `make run` once, so there are results and the image is built.
-2. Open the repo folder in VS Code. The config is already in `.mcp.json`, so there is nothing to add.
-3. Open the Command Palette (`Ctrl+Shift+P`, or `Cmd+Shift+P` on a Mac), choose **MCP: List Servers**, then `warehouse`, and start it. Accept it if VS Code asks.
-4. In Copilot Chat, choose **Agent** and ask: "Which EUR loans are mismatched in the latest run?" It should find LN-0009, LN-0011 and LN-0014.
-
-If `warehouse` is not in the list, your VS Code may be older and use another file. Create `.vscode/mcp.json` with:
+If `warehouse` is not listed, create `.vscode/mcp.json`:
 
 ```json
 {
@@ -48,48 +37,54 @@ If `warehouse` is not in the list, your VS Code may be older and use another fil
 }
 ```
 
-Copilot's model runs in the cloud, so the rows it reads leave the machine. That is fine for this sample, but for real loans I would use a model approved for that data.
+## Requirements
 
-### Cloning
-
-The repo uses git's SHA-256 format, so cloning needs git 2.29 or newer.
-
-## Design decisions
-
-- **DuckDB does the heavy work, not Python:** reading the files, converting, hashing and comparing the rows all run as SQL inside the DuckDB engine, which is compiled and uses all CPU cores. Python only starts the steps, passes the file ids and logs. No row goes through a Python loop.
-- **Rules in SQL:** the business rules are in two files, `normalize.sql` and `reconcile.sql`. It needs no server, and most of it would carry over to a cloud warehouse.
-- **Raw data kept as text:** I load every value as received and convert it later, so a bad value never stops the load and I can always show what the source sent.
-- **Exact decimals, not floats:** half-up rounding must be exact. `125000.125` has to become `125000.13`.
-- **Match on `loan_id`, compare with the fingerprint:** `loan_id` pairs the rows and the fingerprint decides if they are equal. I only compare field by field to explain a mismatch.
-- **One view per source:** each view translates its own format, so the comparison doesn't need to know where the data came from.
-- **All or nothing:** each load and each run is one transaction, so a failure leaves nothing half written.
-- **A model never gets direct access to the database:** it only writes SQL, and the MCP server checks it before running it:
-  - `validate_sql` allows one `SELECT`, only on the tables I list, and returns at most 100 rows.
-  - The DuckDB connection is read-only, can't open other files, and stops a query after 10 seconds.
-  - The MCP container has no network, and the database folder is mounted read-only.
-- **Raw tables are hidden from the model:** they hold customer names, which it doesn't need to explain a mismatch.
-- **An MCP server instead of `recon ask`:** any AI client can connect to it and choose its own model, so I have no LLM code to maintain, and no `FakeLLM`. The guardrail is tested on its own, without a model.
+| Brief | Where |
+|---|---|
+| R1 CLI | `cli.py`: `recon ingest`, `recon run` |
+| R1 business rules | `sql/normalize.sql` (normalization, fingerprint), `sql/reconcile.sql` (status, mismatched fields) |
+| R1 `recon_result` table | `sql/schema.sql` |
+| R1 `results.csv`, sorted by `loan_id` | `reconcile.py`, `export_csv` |
+| R1 summary per status | `cli.py`, `run` |
+| R2 tests | `tests/test_rules.py` (business rules), `test_sql.py`, `test_ingest.py`, `test_cli.py` |
+| R3 logging | `ingest.py`, `reconcile.py`: files loaded, rows, bad values, summary per run |
+| R4 README | this file |
+| O1 HTTP API | not done, see production notes |
+| O2 Docker | two Dockerfiles, `compose.yaml`, `Makefile` |
+| O3 Ask the data | MCP server in `src/webapps/mcp_server`, guardrail `guard.py`, `validate_sql`. No `recon ask` or `FakeLLM`, see choices |
+| O4 hygiene | black, ruff, mypy, pytest in `.pre-commit-config.yaml`; CI in `.github/workflows` |
 
 ## Assumptions
 
-- I assume each file is a full export of one system, not only the changes.
-- I assume the latest core and ledger files belong to the same day. The files carry no date, so I can't check it.
-- I load the same file only once. I compare the content, not the name. "Latest" means the last one I loaded.
-- If I can't read a number or a date (e.g. `abc` as principal), I report it in `dq_issue` and the loan becomes a `MISMATCH`, even if both files have the same bad value.
-- If a row has no `loan_id`, I report it in `dq_issue` and leave it out of the results.
-- If a `loan_id` appears twice in one file, I report a `DUPLICATE` even when the rows are identical.
-- I show `loan_id` trimmed and in upper case in the results.
+- The latest core and ledger files are from the same day. The files have no date, so I can't check it.
+- A file is loaded once, identified by the SHA-256 of its content, not its name (`ingest.py`). "Latest" = last loaded (`reconcile.py`, `latest_file`).
+- An unreadable number or date is reported in `dq_issue` and the loan becomes `MISMATCH`, even if both sides have the same bad value (`flag_invalid` in `normalize.sql`).
+- A row without `loan_id` is reported in `dq_issue` and left out of the results.
+- A `loan_id` twice in one file is a `DUPLICATE`, even if the rows are identical.
+- `loan_id` is shown trimmed and in upper case.
+
+## Choices
+
+- ** Processing in SQL in DuckDB, not Python:** DuckDB query engine is much more efficient than raw Python. So loading, converting, hashing and comparing all run in DuckDB. Python only starts the steps and logs. The rules are in `normalize.sql` and `reconcile.sql`.
+- **Raw data kept as text** (`schema.sql`)
+- **Exact decimals, not floats** (`to_decimal` in `normalize.sql`): half-up rounding must be exact.
+- **All or nothing** (`transaction` in `db.py`): a failed load or run leaves nothing half written.
+- **MCP server instead of `recon ask`:** any AI client can use it with its own model, so I have no LLM code and no `FakeLLM` to maintain.
+- **The model never touches the database directly:**
+  - `validate_sql` (`guard.py`): one `SELECT`, only listed tables, at most 100 rows.
+  - The connection (`server.py`, `connect`) is read-only, can't open files, and stops after 10 s.
+  - The raw tables are hidden, because they contain customer names.
 
 ## Production notes
 
-- **Late or missing file:** today I could compare a new core file with an old ledger file. I would use one landing folder per date, pair the files on it, and not start if one is missing.
-- **Reruns:** I can reconcile the same files many times. To avoid that, I could add a signature in a run metadata table, linked to the results by a foreign key.
-- **More than two files:** my `recon_run` table has one column per source. I would use a separate table with one row per file used in a run.
-- **Concurrency:** DuckDB allows one writer, an open DBeaver blocks my run. I prefer running Parquet/Iceberg ( or delta) on blob storage.
-- **Scale (50M rows/day):** my normalization is a view, recomputed at each read. I would partition the raw data by load date or anything fitting, and store it as a table if it is read often.
-- **File ids:** today Python hashes each file to get its id. I would have the id in a metadata table filled upstream when the file lands, and the pipeline would only read it.
-- **Scheduling:** I would start the run when both files of the day have arrived, with an orchestrator like Airflow, and alert if one is still missing at a set time.
-- **Monitoring:** I already log row counts, results per status and bad values. I would store them per run and alert when mismatches jump, a file is much smaller than usual, or a run fails.
-- **Secrets:**
-- **CI/CD:** CI already runs lint, types and tests on each push. I would add a step that builds the Docker image, deploys it to a test environment, and then to production after approval.
-- **AI access:** DuckDB has no users, so the list of allowed tables is in my code. I would give the model its own database user with read access to those tables only, and keep a log of every query. The guardrail checks that a query is safe, not that the answer is right, so I would also test the model on questions with known answers.
+- **Late or missing file:** one landing folder per date, pair the files on it, don't start if one is missing.
+- **Reruns:** today the same files can be reconciled many times. I'd add a signature in a run metadata table.
+- **Concurrency:** DuckDB allows one writer, so an open DBeaver blocks a run. I'd use Parquet/Iceberg (or Delta) on blob storage ( Buckets).
+- **Scale (50M rows/day):** normalization is a view, recomputed at each read. I'd partition the raw data by load date and store it as a table if read often.
+- **File ids:** today Python hashes each file. I'd prefer to have the id in a metadata table filled upstream when the file lands.
+- **Scheduling:** an orchestrator like Airflow to start the jobs when we see fit ( cron? on file arrivals?)
+- **Monitoring:** row counts, results per status and bad values are logged. I could them per run and alert when mismatches jump, a file is much smaller than usual, or a run fails.
+- **Secrets:** none today. I'd connect tools with Entra ID identities and least privilege, not passwords or keys.
+- **CI/CD:** CI runs lint, types and tests on each push. I'd add building the image, deploying to test, then to production after approval.
+- **HTTP API (O1):** one internal API with defined queries, a route per use (dashboards, analysts), that other pipelines can plug into.
+- **AI access:** DuckDB has no users, so the allowed tables are in my code. I'd give the model its own read-only database user and log every query and prompts to evaluate its query writting and intents. The guardrail checks safety but not correctness, so I'd also test the model on questions with known answers.

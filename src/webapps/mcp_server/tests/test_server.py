@@ -23,9 +23,18 @@ def test_query_returns_rows_as_dicts() -> None:
     assert server.query("SELECT loan_id FROM recon_result WHERE loan_id = 7") == [{"loan_id": 7}]
 
 
-def test_query_is_capped_at_100_rows() -> None:
-    """A query without LIMIT returns 100 of the 150 rows."""
-    assert len(server.query("SELECT * FROM recon_result")) == 100
+@pytest.mark.parametrize(
+    ("sql", "rows"),
+    [
+        ("SELECT * FROM recon_result", 100),
+        ("SELECT * FROM recon_result LIMIT 5", 5),
+        ("SELECT * FROM recon_result LIMIT 5000", 100),
+        ("SELECT * FROM recon_result LIMIT 90%", 100),
+    ],
+)
+def test_query_is_capped_at_100_rows(sql: str, rows: int) -> None:
+    """The table has 150 rows. A small LIMIT is kept, anything else returns 100."""
+    assert len(server.query(sql)) == rows
 
 
 def test_query_goes_through_the_guard() -> None:

@@ -9,4 +9,5 @@ run: build
 
 test: build
 	docker compose run --rm recon pytest src
-	docker compose run --rm mcp_server pytest src
+	# The MCP container can't write to /app, so pytest keeps no cache there.
+	docker compose run --rm mcp_server pytest -p no:cacheprovider src
