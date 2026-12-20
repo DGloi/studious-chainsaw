@@ -5,20 +5,18 @@ from warehouse_mcp.guard import validate_sql
 
 
 @pytest.mark.parametrize(
-    ("sql", "expected"),
+    "sql",
     [
-        ("SELECT * FROM recon_result", "SELECT * FROM recon_result LIMIT 100"),
-        ("SELECT * FROM recon_result LIMIT 100000", "SELECT * FROM recon_result LIMIT 100"),
-        ("SELECT * FROM recon_result LIMIT 5", "SELECT * FROM recon_result LIMIT 5"),
-        (
-            "SELECT * FROM recon_result WHERE status = 'DELETE'",
-            "SELECT * FROM recon_result WHERE status = 'DELETE' LIMIT 100",
-        ),
+        "SELECT * FROM recon_result",
+        "SELECT * FROM recon_result LIMIT 5",
+        "SELECT * FROM recon_result WHERE status = 'DELETE'",
     ],
 )
-def test_allowed(sql: str, expected: str) -> None:
-    """A single SELECT passes, and its LIMIT is added or lowered to 100."""
-    assert validate_sql(sql) == expected
+def test_allowed(sql: str) -> None:
+    """A single SELECT passes, and is put inside a query with LIMIT 100."""
+    safe_sql = validate_sql(sql)
+    assert f"({sql})" in safe_sql
+    assert safe_sql.endswith("LIMIT 100")
 
 
 @pytest.mark.parametrize(

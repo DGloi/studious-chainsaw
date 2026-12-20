@@ -18,8 +18,33 @@ TABLES = {
 # Our raw tables and the DuckDB system tables start with these.
 HIDDEN_PREFIXES = ("raw_", "sqlite_", "duckdb_", "pg_", "pragma_")
 
-# Not allowed anywhere in the query, also not inside a CTE or a subquery.
+# Not allowed anywhere in the query, also not inside a CTE or a subquery:
+# insert/update/delete, create, SELECT INTO, FOR UPDATE, DESCRIBE.
 FORBIDDEN = (exp.DML, exp.DDL, exp.Into, exp.Lock, exp.Describe)
+
+
+def check_tables(query: exp.Query) -> None:
+    """Refuse any table, file or table function that is not in TABLES.
+    Args:
+        query (exp.Query): The parsed query.
+    Raises:
+        ValueError: If something else is read.
+    """
+    allowed = set(TABLES)
+
+    # Allow CTE names, except ones that look like a hidden table.
+    for cte in query.find_all(exp.CTE):
+        name = cte.alias.lower()
+        if name.startswith(HIDDEN_PREFIXES):
+            raise ValueError(f"not allowed: a CTE named {name}. Use another name")
+        allowed.add(name)
+
+    # Check every table in the query, also inside subqueries.
+    for table in query.find_all(exp.Table):
+        is_function = not isinstance(table.this, exp.Identifier)  # read_csv('x')
+        has_schema = bool(table.db)  # information_schema.tables
+        if is_function or has_schema or table.name.lower() not in allowed:
+            raise ValueError(f"not allowed: {table.sql('duckdb')}. Use: {', '.join(TABLES)}")
 
 
 def validate_sql(sql: str) -> str:
@@ -32,46 +57,24 @@ def validate_sql(sql: str) -> str:
         ValueError: If the query is not a single SELECT on the allowed tables.
     """
     try:
+        # sqlglot turns the string into objects.
         statements = [s for s in sqlglot.parse(sql, dialect="duckdb") if s is not None]
+
+        # Accept only one statement
         if len(statements) != 1:
             raise ValueError("exactly one statement is allowed")
         query = statements[0]
+
+        # Only reading: the query has to be a SELECT, with nothing forbidden inside.
         if not isinstance(query, exp.Query) or query.find(*FORBIDDEN):
             raise ValueError("only SELECT is allowed")
+
+        # Select only tables in TABLES.
         check_tables(query)
     except SqlglotError as error:
         raise ValueError(f"could not parse the query: {error}") from error
 
-    limit = query.args.get("limit")
-    is_small = (
-        isinstance(limit, exp.Limit)
-        and not limit.args.get("limit_options")  # LIMIT 50%
-        and limit.expression.is_int
-        and 0 <= int(limit.expression.to_py()) <= MAX_ROWS
-    )
-    if not is_small:
-        query.set("limit", exp.Limit(expression=exp.Literal.number(MAX_ROWS)))
-    return query.sql(dialect="duckdb", comments=False)
-
-
-def check_tables(query: exp.Query) -> None:
-    """Refuse any table, file or table function that is not in TABLES.
-    Args:
-        query (exp.Query): The parsed query.
-    Raises:
-        ValueError: If something else is read.
-    """
-    allowed = set(TABLES)
-
-    # A query can also read the CTEs it defines, unless they are named like a hidden table.
-    for cte in query.find_all(exp.CTE):
-        name = cte.alias.lower()
-        if name.startswith(HIDDEN_PREFIXES):
-            raise ValueError(f"not allowed: a CTE named {name}. Use another name")
-        allowed.add(name)
-
-    for table in query.find_all(exp.Table):
-        is_function = not isinstance(table.this, exp.Identifier)  # read_csv('x')
-        has_schema = bool(table.db)  # information_schema.tables
-        if is_function or has_schema or table.name.lower() not in allowed:
-            raise ValueError(f"not allowed: {table.sql('duckdb')}. Use: {', '.join(TABLES)}")
+    # Put the query inside another one that returns at most MAX_ROWS rows.
+    # SELECT * FROM (the query) LIMIT 100
+    capped = exp.select("*").from_(query.subquery()).limit(MAX_ROWS)
+    return capped.sql(dialect="duckdb", comments=False)

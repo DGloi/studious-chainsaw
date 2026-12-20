@@ -70,13 +70,17 @@ def fetch(sql: str) -> list[dict[str, Any]]:
         list[dict[str, Any]]: The rows.
     """
     with connect() as con:
+        # Stop the query if it is still running after TIMEOUT_SECONDS.
         timer = Timer(TIMEOUT_SECONDS, con.interrupt)
         timer.start()
         try:
             cursor = con.execute(sql)
+
+            # Rows come without column names, so turn each one into {"loan_id": "LN-0009", ...}.
             columns = [column[0] for column in cursor.description or []]
             return [dict(zip(columns, row, strict=True)) for row in cursor.fetchall()]
         finally:
+            # The query is done or failed, so the timer is not needed any more.
             timer.cancel()
 
 
